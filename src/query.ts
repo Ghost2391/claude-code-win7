@@ -908,6 +908,9 @@ async function* queryLoop(
                 return appState.toolPermissionContext
               },
               model: currentModel,
+              ...(toolUseContext.options.providerOverride && {
+                providerOverride: toolUseContext.options.providerOverride,
+              }),
               ...(config.gates.fastModeEnabled && {
                 fastMode: appState.fastMode,
               }),

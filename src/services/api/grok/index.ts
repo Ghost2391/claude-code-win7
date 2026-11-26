@@ -93,6 +93,8 @@ export async function* queryModelGrok(
       maxRetries: 0,
       fetchOverride: options.fetchOverride as typeof fetch | undefined,
       source: options.querySource,
+      baseURL: options.providerOverride?.baseURL,
+      apiKey: options.providerOverride?.apiKey,
     })
 
     logForDebugging(

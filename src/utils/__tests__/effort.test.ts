@@ -1,17 +1,21 @@
 import { growthbookMock } from '../../../tests/mocks/growthbook'
-import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test'
+import {
+  describe,
+  expect,
+  test,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  spyOn,
+  mock,
+} from 'bun:test'
+import * as settingsModule from 'src/utils/settings/settings.js'
+import * as authModule from 'src/utils/auth.js'
 
 // Mock heavy dependencies to avoid import chain issues
 mock.module('src/utils/thinking.js', () => ({
   isUltrathinkEnabled: () => false,
-}))
-mock.module('src/utils/settings/settings.js', () => ({
-  getInitialSettings: () => ({}),
-}))
-mock.module('src/utils/auth.js', () => ({
-  isProSubscriber: () => false,
-  isMaxSubscriber: () => false,
-  isTeamSubscriber: () => false,
 }))
 mock.module('src/services/analytics/growthbook.js', () =>
   growthbookMock({
@@ -24,6 +28,19 @@ mock.module('src/services/analytics/growthbook.js', () =>
 mock.module('src/utils/model/modelSupportOverrides.js', () => ({
   get3PModelCapabilityOverride: () => undefined,
 }))
+
+const spies: Array<{ mockRestore: () => void }> = []
+beforeAll(() => {
+  spies.push(
+    spyOn(settingsModule, 'getInitialSettings').mockReturnValue({}),
+    spyOn(authModule, 'isProSubscriber').mockReturnValue(false),
+    spyOn(authModule, 'isMaxSubscriber').mockReturnValue(false),
+    spyOn(authModule, 'isTeamSubscriber').mockReturnValue(false),
+  )
+})
+afterAll(() => {
+  for (const s of spies.splice(0)) s.mockRestore()
+})
 
 const {
   isEffortLevel,

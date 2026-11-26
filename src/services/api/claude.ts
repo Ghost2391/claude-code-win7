@@ -24,7 +24,9 @@ import { existsSync, unlinkSync } from 'node:fs'
 import {
   getAPIProvider,
   isFirstPartyAnthropicBaseUrl,
+  type APIProvider,
 } from 'src/utils/model/providers.js'
+import type { ProviderOverride } from 'src/utils/model/providerProfiles.js'
 import {
   getAttributionHeader,
   getCLISyspromptPrefix,
@@ -696,6 +698,7 @@ function stripGeminiProviderMetadata<T extends BetaContentBlockParam | string>(
 export type Options = {
   getToolPermissionContext: () => Promise<ToolPermissionContext>
   model: string
+  providerOverride?: ProviderOverride
   toolChoice?: BetaToolChoiceTool | BetaToolChoiceAuto | undefined
   isNonInteractiveSession: boolean
   extraToolSchemas?: BetaToolUnion[]
@@ -1337,10 +1340,16 @@ async function* queryModel(
     API_MAX_MEDIA_PER_REQUEST,
   )
 
+  const effectiveProvider: APIProvider = options.providerOverride
+    ? options.providerOverride.modelType === 'anthropic'
+      ? 'firstParty'
+      : options.providerOverride.modelType
+    : getAPIProvider()
+
   // OpenAI-compatible provider: delegate to the OpenAI adapter layer
   // after shared preprocessing (message normalization, tool filtering,
   // media stripping) but before Anthropic-specific logic (betas, thinking, caching).
-  if (getAPIProvider() === 'openai') {
+  if (effectiveProvider === 'openai') {
     const { queryModelOpenAI } = await import('./openai/index.js')
     // OpenAI emulates Anthropic's dynamic tool loading client-side. It needs
     // the full tool pool so SearchExtraToolsTool can search deferred MCP tools that
@@ -1355,7 +1364,7 @@ async function* queryModel(
     return
   }
 
-  if (getAPIProvider() === 'gemini') {
+  if (effectiveProvider === 'gemini') {
     const { queryModelGemini } = await import('./gemini/index.js')
     yield* queryModelGemini(
       messagesForAPI,
@@ -1368,7 +1377,7 @@ async function* queryModel(
     return
   }
 
-  if (getAPIProvider() === 'grok') {
+  if (effectiveProvider === 'grok') {
     const { queryModelGrok } = await import('./grok/index.js')
     yield* queryModelGrok(
       messagesForAPI,
@@ -1878,6 +1887,11 @@ async function* queryModel(
           model: options.model,
           fetchOverride: options.fetchOverride,
           source: options.querySource,
+          baseURL: options.providerOverride?.baseURL,
+          authToken:
+            options.providerOverride?.modelType === 'anthropic'
+              ? options.providerOverride.apiKey
+              : undefined,
         }),
       async (anthropic, attempt, context) => {
         attemptNumber = attempt

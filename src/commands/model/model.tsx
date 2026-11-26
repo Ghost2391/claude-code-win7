@@ -142,7 +142,10 @@ function SetModelAndClose({
 }): React.ReactNode {
   const isFastMode = useAppState(s => s.fastMode);
   const setAppState = useSetAppState();
-  const model = args === 'default' ? null : args;
+  const tokens = args.trim().split(/\s+/).filter(Boolean);
+  const persist = tokens.includes('--save');
+  const modelArg = tokens.filter(t => t !== '--save').join(' ');
+  const model = !modelArg || modelArg === 'default' ? null : modelArg;
 
   React.useEffect(() => {
     async function handleModelChange(): Promise<void> {
@@ -151,7 +154,7 @@ function SetModelAndClose({
       if (profileId && profileId !== getActiveProviderProfileId()) {
         // Apply managed env first so it cannot clobber the profile's env.
         applyConfigEnvironmentVariables();
-        switchProfile(profileId);
+        switchProfile(profileId, { persist });
         switchedProfile = true;
       }
       const effectiveModel = resolvedModelName;
@@ -213,7 +216,7 @@ function SetModelAndClose({
 
       function setModel(modelValue: string | null): void {
         setMainLoopModelOverride(modelValue);
-        rememberSelectedModel(modelValue);
+        rememberSelectedModel(modelValue, { persist });
         setAppState(prev => ({
           ...prev,
           mainLoopModel: modelValue,

@@ -57,6 +57,11 @@ import { clearSessionHooks } from 'src/utils/hooks/sessionHooks.js'
 import { executeSubagentStartHooks } from 'src/utils/hooks.js'
 import { createUserMessage } from 'src/utils/messages.js'
 import { getAgentModel } from 'src/utils/model/agent.js'
+import {
+  getActiveProviderProfileId,
+  resolveProfileAndModel,
+  type ProviderOverride,
+} from 'src/utils/model/providerProfiles.js'
 import { getAPIProvider } from 'src/utils/model/providers.js'
 import {
   createSubagentTrace,
@@ -345,10 +350,24 @@ export async function* runAgent({
   const rootSetAppState =
     toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
 
+  const resolvedProfileModel = model ? resolveProfileAndModel(model) : undefined
+  const toolModel = resolvedProfileModel?.modelName ?? model
+  const activeProfileId = getActiveProviderProfileId()
+  const providerOverride: ProviderOverride | undefined =
+    resolvedProfileModel?.profile
+      ? resolvedProfileModel.profile.id !== activeProfileId
+        ? {
+            modelType: resolvedProfileModel.profile.modelType,
+            baseURL: resolvedProfileModel.profile.baseURL,
+            apiKey: resolvedProfileModel.profile.apiKey,
+          }
+        : undefined
+      : toolUseContext.options.providerOverride
+
   const resolvedAgentModel = getAgentModel(
     agentDefinition.model,
     toolUseContext.options.mainLoopModel,
-    model,
+    toolModel ?? undefined,
     permissionMode,
   )
 
@@ -684,6 +703,7 @@ export async function* runAgent({
     debug: toolUseContext.options.debug,
     verbose: toolUseContext.options.verbose,
     mainLoopModel: resolvedAgentModel,
+    providerOverride,
     // For fork children (useExactTools), inherit thinking config to match the
     // parent's API request prefix for prompt cache hits. For regular
     // sub-agents, disable thinking to control output token costs.

@@ -85,6 +85,8 @@ export async function* queryModelGemini(
       model: geminiModel,
       signal,
       fetchOverride: options.fetchOverride as typeof fetch | undefined,
+      baseURL: options.providerOverride?.baseURL,
+      apiKey: options.providerOverride?.apiKey,
       body: {
         contents,
         ...(systemInstruction && { systemInstruction }),

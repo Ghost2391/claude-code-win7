@@ -462,4 +462,61 @@ describe('providerProfiles', () => {
     expect(getProfileModelType()).toBe('gemini')
     expect(process.env.GEMINI_BASE_URL).toBe('https://b.example.com')
   })
+
+  test('session-scoped switches do not write settings.json unless persist is true', async () => {
+    const {
+      saveProviderProfile,
+      materializeActiveProvider,
+      activateProviderProfile,
+      deactivateProviderProfile,
+      rememberSelectedModel,
+      setSessionModelType,
+      getActiveProviderProfileId,
+      getProfileModelType,
+      getProviderProfiles,
+    } = await import('../providerProfiles.js')
+
+    const a = saveProviderProfile({
+      name: 'ProviderA',
+      modelType: 'openai',
+      customModels: ['m1', 'm2'],
+    })
+    const b = saveProviderProfile({
+      name: 'ProviderB',
+      modelType: 'gemini',
+      customModels: ['g1'],
+    })
+
+    stored.activeProviderProfile = a
+    stored.modelType = 'anthropic'
+    materializeActiveProvider()
+
+    activateProviderProfile(b)
+    rememberSelectedModel('g1')
+    expect(getActiveProviderProfileId()).toBe(b)
+    expect(stored.activeProviderProfile).toBe(a)
+    expect(
+      getProviderProfiles().find(p => p.id === b)?.lastSelectedModel,
+    ).toBeUndefined()
+
+    deactivateProviderProfile()
+    expect(getActiveProviderProfileId()).toBeUndefined()
+    expect(stored.activeProviderProfile).toBe(a)
+
+    setSessionModelType('grok')
+    expect(getProfileModelType()).toBe('grok')
+    expect(stored.modelType).toBe('anthropic')
+
+    stored.modelType = 'openai'
+    setSessionModelType(null)
+    expect(getProfileModelType()).toBe('anthropic')
+    expect(stored.modelType).toBe('openai')
+
+    activateProviderProfile(b, { persist: true })
+    rememberSelectedModel('g1', { persist: true })
+    expect(stored.activeProviderProfile).toBe(b)
+    expect(getProviderProfiles().find(p => p.id === b)?.lastSelectedModel).toBe(
+      'g1',
+    )
+  })
 })

@@ -1,12 +1,32 @@
-import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test'
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  mock,
+  spyOn,
+} from 'bun:test'
 import { logMock } from '../../../../tests/mocks/log.js'
+import * as settingsModule from 'src/utils/settings/settings.js'
 
 mock.module('src/utils/log.ts', logMock)
 mock.module('bun:bundle', () => ({ feature: () => false }))
-mock.module('src/utils/settings/settings.js', () => ({
-  getSettings_DEPRECATED: () => ({}),
-  updateSettingsForSource: () => {},
-}))
+
+const settingsSpies: Array<{ mockRestore: () => void }> = []
+beforeAll(() => {
+  settingsSpies.push(
+    spyOn(settingsModule, 'getSettings_DEPRECATED').mockReturnValue({}),
+    spyOn(settingsModule, 'updateSettingsForSource').mockImplementation(() => ({
+      error: null,
+    })),
+  )
+})
+afterAll(() => {
+  for (const s of settingsSpies.splice(0)) s.mockRestore()
+})
 
 beforeEach(() => {
   // Clean OpenAI env vars before each test

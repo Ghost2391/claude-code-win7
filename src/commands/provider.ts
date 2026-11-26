@@ -12,6 +12,7 @@ import {
   getActiveProviderProfile,
   getProfileDefaultModel,
   getProviderProfiles,
+  setSessionModelType,
   type ProviderProfile,
 } from '../utils/model/providerProfiles.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
@@ -50,14 +51,23 @@ function getMergedEnv(): Record<string, string> {
 }
 
 const call: LocalCommandCall = async (args, context) => {
-  const arg = args.trim().toLowerCase()
+  const rawTokens = args.trim().split(/\s+/).filter(Boolean)
+  const persist = rawTokens.some(t => t.toLowerCase() === '--save')
+  const cleanArgs = rawTokens
+    .filter(t => t.toLowerCase() !== '--save')
+    .join(' ')
+  const arg = cleanArgs.toLowerCase()
 
   // profile <id>        — activate a saved provider profile
   // profile list        — list all saved provider profiles
   // profile rm <id>     — delete a saved provider profile
   // profile off         — deactivate the active profile
   if (arg.startsWith('profile')) {
-    return handleProfileCommand(arg.slice('profile'.length).trim(), context)
+    return handleProfileCommand(
+      cleanArgs.slice('profile'.length).trim(),
+      context,
+      persist,
+    )
   }
 
   // No argument: show current provider
@@ -72,9 +82,12 @@ const call: LocalCommandCall = async (args, context) => {
     }
   }
 
-  // unset - clear settings, fallback to env vars
+  // unset - clear session override (and settings if --save), fallback to env vars
   if (arg === 'unset') {
-    updateSettingsForSource('userSettings', { modelType: undefined })
+    setSessionModelType(null)
+    if (persist) {
+      updateSettingsForSource('userSettings', { modelType: undefined })
+    }
     // Also clear all provider-specific env vars to prevent conflicts
     delete process.env.CLAUDE_CODE_USE_BEDROCK
     delete process.env.CLAUDE_CODE_USE_VERTEX
@@ -84,7 +97,9 @@ const call: LocalCommandCall = async (args, context) => {
     delete process.env.CLAUDE_CODE_USE_GROK
     return {
       type: 'text',
-      value: 'API provider cleared (will use environment variables).',
+      value: persist
+        ? 'API provider cleared and saved (will use environment variables).'
+        : 'API provider cleared for this session (will use environment variables).',
     }
   }
 
@@ -112,13 +127,16 @@ const call: LocalCommandCall = async (args, context) => {
     const hasKey = !!mergedEnv.OPENAI_API_KEY
     const hasUrl = !!mergedEnv.OPENAI_BASE_URL
     if (!hasChatGPTAuth && (!hasKey || !hasUrl)) {
-      updateSettingsForSource('userSettings', { modelType: 'openai' })
+      setSessionModelType('openai')
+      if (persist) {
+        updateSettingsForSource('userSettings', { modelType: 'openai' })
+      }
       const missing = []
       if (!hasKey) missing.push('OPENAI_API_KEY')
       if (!hasUrl) missing.push('OPENAI_BASE_URL')
       return {
         type: 'text',
-        value: `Switched to OpenAI provider.\nWarning: Missing env vars: ${missing.join(', ')}\nConfigure them via /login or set manually.`,
+        value: `Switched to OpenAI provider${persist ? ' (saved as default)' : ' for this session'}.\nWarning: Missing env vars: ${missing.join(', ')}\nConfigure them via /login or set manually.`,
       }
     }
   }
@@ -128,10 +146,13 @@ const call: LocalCommandCall = async (args, context) => {
     const mergedEnv = getMergedEnv()
     const hasKey = !!(mergedEnv.GROK_API_KEY || mergedEnv.XAI_API_KEY)
     if (!hasKey) {
-      updateSettingsForSource('userSettings', { modelType: 'grok' })
+      setSessionModelType('grok')
+      if (persist) {
+        updateSettingsForSource('userSettings', { modelType: 'grok' })
+      }
       return {
         type: 'text',
-        value: `Switched to Grok provider.\nWarning: Missing env var: GROK_API_KEY (or XAI_API_KEY)\nConfigure it via settings.json env or set manually.`,
+        value: `Switched to Grok provider${persist ? ' (saved as default)' : ' for this session'}.\nWarning: Missing env var: GROK_API_KEY (or XAI_API_KEY)\nConfigure it via settings.json env or set manually.`,
       }
     }
   }
@@ -142,16 +163,19 @@ const call: LocalCommandCall = async (args, context) => {
     const hasKey = !!mergedEnv.GEMINI_API_KEY
     // GEMINI_BASE_URL is optional (has default)
     if (!hasKey) {
-      updateSettingsForSource('userSettings', { modelType: 'gemini' })
+      setSessionModelType('gemini')
+      if (persist) {
+        updateSettingsForSource('userSettings', { modelType: 'gemini' })
+      }
       return {
         type: 'text',
-        value: `Switched to Gemini provider.\nWarning: Missing env var: GEMINI_API_KEY\nConfigure it via /login or set manually.`,
+        value: `Switched to Gemini provider${persist ? ' (saved as default)' : ' for this session'}.\nWarning: Missing env var: GEMINI_API_KEY\nConfigure it via /login or set manually.`,
       }
     }
   }
 
   // Handle different provider types
-  // - 'anthropic', 'openai', 'gemini' are stored in settings.json (persistent)
+  // - 'anthropic', 'openai', 'gemini', 'grok': session-scoped by default, persisted to settings.json only with --save
   // - 'bedrock', 'vertex', 'foundry' are env-only (do NOT touch settings.json)
   if (
     arg === 'anthropic' ||
@@ -166,11 +190,18 @@ const call: LocalCommandCall = async (args, context) => {
     delete process.env.CLAUDE_CODE_USE_OPENAI
     delete process.env.CLAUDE_CODE_USE_GEMINI
     delete process.env.CLAUDE_CODE_USE_GROK
-    // Update settings.json
-    updateSettingsForSource('userSettings', { modelType: arg })
+    setSessionModelType(arg)
+    if (persist) {
+      updateSettingsForSource('userSettings', { modelType: arg })
+    }
     // Ensure settings.env gets applied to process.env
     applyConfigEnvironmentVariables()
-    return { type: 'text', value: `API provider set to ${arg}.` }
+    return {
+      type: 'text',
+      value: persist
+        ? `API provider set to ${arg} (saved as default).`
+        : `API provider set to ${arg} for this session.`,
+    }
   } else {
     // Cloud providers: set env vars only, do NOT touch settings.json
     delete process.env.CLAUDE_CODE_USE_OPENAI
@@ -232,8 +263,10 @@ function resetProfileModel(context: LocalJSXCommandContext): void {
 function handleProfileCommand(
   rest: string,
   context: LocalJSXCommandContext,
+  persist: boolean,
 ): { type: 'text'; value: string } {
-  const [sub, id] = rest.split(/\s+/)
+  const [rawSub = '', id] = rest.split(/\s+/)
+  const sub = rawSub.toLowerCase()
 
   if (sub === 'list' || sub === '') {
     const profiles = getProviderProfiles()
@@ -260,13 +293,14 @@ function handleProfileCommand(
   }
 
   if (sub === 'off') {
-    deactivateProviderProfile()
+    deactivateProviderProfile({ persist })
     applyConfigEnvironmentVariables()
     resetProfileModel(context)
     return {
       type: 'text',
-      value:
-        'Provider profile deactivated — using settings modelType / env vars.',
+      value: persist
+        ? 'Provider profile deactivated (saved as default) — using settings modelType / env vars.'
+        : 'Provider profile deactivated for this session — using settings modelType / env vars.',
     }
   }
 
@@ -300,13 +334,14 @@ function handleProfileCommand(
   // settings.env values (e.g. the previous provider's base URL) on top of the
   // profile we just materialized.
   applyConfigEnvironmentVariables()
-  activateProviderProfile(profile.id)
+  activateProviderProfile(profile.id, { persist })
   const model = applyProfileModel(profile, context)
+  const scopeLabel = persist ? ' (saved as default)' : ' for this session'
   return {
     type: 'text',
     value: model
-      ? `Activated provider profile "${profile.name}" (${profile.modelType}) — model set to ${model}.`
-      : `Activated provider profile "${profile.name}" (${profile.modelType}).`,
+      ? `Activated provider profile "${profile.name}" (${profile.modelType})${scopeLabel} — model set to ${model}.`
+      : `Activated provider profile "${profile.name}" (${profile.modelType})${scopeLabel}.`,
   }
 }
 

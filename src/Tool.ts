@@ -74,6 +74,7 @@ import type {
 } from './types/hooks.js'
 import type { AgentId } from './types/ids.js'
 import type { DeepImmutable } from './types/utils.js'
+import type { ProviderOverride } from './utils/model/providerProfiles.js'
 import type { AttributionState } from './utils/commitAttribution.js'
 import type { FileHistoryState } from './utils/fileHistory.js'
 import type { Theme, ThemeName } from './utils/theme.js'
@@ -151,6 +152,7 @@ export type ToolUseContext = {
     commands: Command[]
     debug: boolean
     mainLoopModel: string
+    providerOverride?: ProviderOverride
     tools: Tools
     verbose: boolean
     thinkingConfig: ThinkingConfig

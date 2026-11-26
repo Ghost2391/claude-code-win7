@@ -1,6 +1,8 @@
 import { afterAll, describe, test, expect, mock, beforeEach } from 'bun:test'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import * as _stateMod from 'src/bootstrap/state.js'
+import * as _settingsMod from 'src/utils/settings/settings.js'
 
 // ── Mock infrastructure ─────────────────────────────────────────────────────
 // All mock.module calls must precede the import of the module under test.
@@ -74,10 +76,37 @@ function realFirstPartyNameToCanonical(name: string): string {
   return name
 }
 
+function resolveUserSpecifiedModelForTests(): string | null | undefined {
+  const override = (
+    _stateMod as Partial<typeof import('src/bootstrap/state.js')>
+  ).getMainLoopModelOverride?.()
+  if (override !== undefined) return override
+  if (process.env.ANTHROPIC_MODEL) return process.env.ANTHROPIC_MODEL
+  const settings =
+    (
+      _settingsMod as Partial<typeof import('src/utils/settings/settings.js')>
+    ).getSettings_DEPRECATED?.() || {}
+  const activeId = settings.activeProviderProfile
+  const profiles = settings.providerProfiles as
+    | Array<{ id: string; lastSelectedModel?: string }>
+    | undefined
+  const active =
+    activeId && Array.isArray(profiles)
+      ? profiles.find(p => p.id === activeId)
+      : undefined
+  return (
+    active?.lastSelectedModel ||
+    (settings.model as string | undefined) ||
+    undefined
+  )
+}
+
 mock.module('src/utils/model/model.js', () => ({
   getMainLoopModel: mockGetMainLoopModel,
   getSmallFastModel: mock(() => 'claude-haiku'),
-  getUserSpecifiedModelSetting: mock(() => undefined),
+  getUserSpecifiedModelSetting: mock(() =>
+    useMockForSessionMemory ? undefined : resolveUserSpecifiedModelForTests(),
+  ),
   getBestModel: mock(() => 'claude-opus-4-7'),
   getDefaultOpusModel: mock(() =>
     useMockForSessionMemory

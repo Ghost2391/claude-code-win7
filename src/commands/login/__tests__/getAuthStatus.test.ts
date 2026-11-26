@@ -11,7 +11,9 @@ import { debugMock } from '../../../../tests/mocks/debug'
 mock.module('src/utils/log.ts', logMock)
 mock.module('src/utils/debug.ts', debugMock)
 mock.module('bun:bundle', () => ({ feature: () => false }))
+const _realSettings = await import('src/utils/settings/settings.js')
 mock.module('src/utils/settings/settings.js', () => ({
+  ..._realSettings,
   getCachedOrDefaultSettings: () => ({}),
   getSettings: () => ({}),
 }))

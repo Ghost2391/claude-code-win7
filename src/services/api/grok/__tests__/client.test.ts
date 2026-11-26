@@ -47,4 +47,16 @@ describe('getGrokClient', () => {
     const client2 = getGrokClient()
     expect(client1).not.toBe(client2)
   })
+
+  test('uses per-request baseURL/apiKey overrides without polluting cache', () => {
+    const cached = getGrokClient()
+    const overridden = getGrokClient({
+      baseURL: 'https://override.grok.api/v1',
+      apiKey: 'override-key',
+    })
+    expect(overridden).not.toBe(cached)
+    expect(overridden.baseURL).toBe('https://override.grok.api/v1')
+    expect(overridden.apiKey).toBe('override-key')
+    expect(getGrokClient()).toBe(cached)
+  })
 })

@@ -9,6 +9,12 @@ import {
 /** Profile protocol families that map to a settings modelType value. */
 export type ProfileModelType = 'anthropic' | 'openai' | 'gemini' | 'grok'
 
+export type ProviderOverride = {
+  modelType: ProfileModelType
+  baseURL?: string
+  apiKey?: string
+}
+
 export type CustomModelDefinition =
   | string
   | {
@@ -54,6 +60,8 @@ export type ProviderProfile = {
  * - string      → active profile id for this session.
  */
 let sessionActiveProfileId: string | null | undefined
+let sessionModelTypeOverride: ProfileModelType | null | undefined
+const sessionSelectedModelByProfile = new Map<string, string | undefined>()
 const profileEnvOverlay = new Map<
   string,
   { original: string | undefined; injected: string }
@@ -67,7 +75,20 @@ function getSettingsActiveProviderProfileId(): string | undefined {
 /** Clear the session pin so the next materialize re-reads the settings file. */
 export function resetSessionProviderProfileForTesting(): void {
   sessionActiveProfileId = undefined
+  sessionModelTypeOverride = undefined
+  sessionSelectedModelByProfile.clear()
   profileEnvOverlay.clear()
+}
+
+/** Override modelType for the current process only (`null` clears settings.modelType for this session). */
+export function setSessionModelType(
+  modelType: ProfileModelType | null | undefined,
+): void {
+  sessionModelTypeOverride = modelType
+}
+
+export function getSessionModelType(): ProfileModelType | null | undefined {
+  return sessionModelTypeOverride
 }
 
 /**
@@ -99,10 +120,18 @@ export function getActiveProviderProfileId(): string | undefined {
 export function getActiveProviderProfile(): ProviderProfile | undefined {
   const activeId = getActiveProviderProfileId()
   if (!activeId) return undefined
-  return getProviderProfiles().find(p => p.id === activeId)
+  const profile = getProviderProfiles().find(p => p.id === activeId)
+  if (!profile) return undefined
+  if (sessionSelectedModelByProfile.has(activeId)) {
+    return {
+      ...profile,
+      lastSelectedModel: sessionSelectedModelByProfile.get(activeId),
+    }
+  }
+  return profile
 }
 
-/** ModelType of the active profile, falling back to the raw settings value. */
+/** ModelType of the active profile, falling back to session override or raw settings. */
 export function getProfileModelType(
   settings: {
     modelType?: ProfileModelType
@@ -118,6 +147,9 @@ export function getProfileModelType(
       : settings.activeProviderProfile
   const profile = settings.providerProfiles?.find(p => p.id === activeId)
   if (profile) return profile.modelType
+  if (sessionModelTypeOverride !== undefined) {
+    return sessionModelTypeOverride ?? 'anthropic'
+  }
   return settings.modelType ?? 'anthropic'
 }
 
@@ -133,16 +165,22 @@ export function getProfileDefaultModel(
   return typeof first === 'string' ? first : first.value
 }
 
-export function rememberSelectedModel(model: string | null): void {
+export function rememberSelectedModel(
+  model: string | null,
+  options?: { persist?: boolean },
+): void {
   const activeId = getActiveProviderProfileId()
   if (activeId) {
-    const profiles = getProviderProfiles().map(profile =>
-      profile.id === activeId
-        ? { ...profile, lastSelectedModel: model ?? undefined }
-        : profile,
-    )
-    updateSettingsForSource('userSettings', { providerProfiles: profiles })
-  } else {
+    sessionSelectedModelByProfile.set(activeId, model ?? undefined)
+    if (options?.persist) {
+      const profiles = getProviderProfiles().map(profile =>
+        profile.id === activeId
+          ? { ...profile, lastSelectedModel: model ?? undefined }
+          : profile,
+      )
+      updateSettingsForSource('userSettings', { providerProfiles: profiles })
+    }
+  } else if (options?.persist) {
     updateSettingsForSource('userSettings', { model: model ?? undefined })
   }
 }
@@ -297,10 +335,13 @@ export function resolveProfileAndModel(value: string | null | undefined): {
  * Materializes its environment variables and refreshes client caches.
  * Returns the activated profile if found.
  */
-export function switchProfile(profileId: string): ProviderProfile | undefined {
+export function switchProfile(
+  profileId: string,
+  options?: { persist?: boolean },
+): ProviderProfile | undefined {
   const profile = getProviderProfiles().find(p => p.id === profileId)
   if (!profile) return undefined
-  activateProviderProfile(profileId)
+  activateProviderProfile(profileId, options)
   return profile
 }
 
@@ -341,22 +382,31 @@ export function deleteProviderProfile(id: string): void {
 }
 
 /** Set the active profile and materialize its values into the env. */
-export function activateProviderProfile(id: string): void {
+export function activateProviderProfile(
+  id: string,
+  options?: { persist?: boolean },
+): void {
   // Pin before persisting: the settings watcher in this same process also
   // fires for our own write, and it must already see the new id.
   sessionActiveProfileId = id
-  updateSettingsForSource('userSettings', {
-    activeProviderProfile: id,
-  } as unknown as Parameters<typeof updateSettingsForSource>[1])
+  if (options?.persist) {
+    updateSettingsForSource('userSettings', {
+      activeProviderProfile: id,
+    } as unknown as Parameters<typeof updateSettingsForSource>[1])
+  }
   materializeActiveProvider()
 }
 
 /** Deactivate the active profile (fall back to raw modelType/env). */
-export function deactivateProviderProfile(): void {
+export function deactivateProviderProfile(options?: {
+  persist?: boolean
+}): void {
   sessionActiveProfileId = null
-  updateSettingsForSource('userSettings', {
-    activeProviderProfile: undefined,
-  } as unknown as Parameters<typeof updateSettingsForSource>[1])
+  if (options?.persist) {
+    updateSettingsForSource('userSettings', {
+      activeProviderProfile: undefined,
+    } as unknown as Parameters<typeof updateSettingsForSource>[1])
+  }
   materializeActiveProvider()
 }
 

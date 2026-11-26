@@ -1,8 +1,19 @@
-import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test'
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  mock,
+  spyOn,
+} from 'bun:test'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { logMock } from '../../../../tests/mocks/log.js'
+import * as settingsModule from 'src/utils/settings/settings.js'
 
 // Must mock log before any import that transitively loads log.ts
 mock.module('src/utils/log.ts', logMock)
@@ -10,11 +21,18 @@ mock.module('src/utils/log.ts', logMock)
 // bun:bundle must be mocked before imports that use feature()
 mock.module('bun:bundle', () => ({ feature: () => false }))
 
-// settings.js must be mocked to cut bootstrap chain
-mock.module('src/utils/settings/settings.js', () => ({
-  getSettings_DEPRECATED: () => ({}),
-  updateSettingsForSource: () => {},
-}))
+const settingsSpies: Array<{ mockRestore: () => void }> = []
+beforeAll(() => {
+  settingsSpies.push(
+    spyOn(settingsModule, 'getSettings_DEPRECATED').mockReturnValue({}),
+    spyOn(settingsModule, 'updateSettingsForSource').mockImplementation(() => ({
+      error: null,
+    })),
+  )
+})
+afterAll(() => {
+  for (const s of settingsSpies.splice(0)) s.mockRestore()
+})
 
 let tmpDir: string
 

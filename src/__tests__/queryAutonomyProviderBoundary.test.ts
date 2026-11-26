@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'crypto'
+import { rmSync } from 'fs'
 import {
   resetStateForTests,
   setCwdState,
@@ -58,7 +59,20 @@ afterEach(async () => {
       }
     }
     if (lastError) {
-      throw lastError
+      const code = (lastError as NodeJS.ErrnoException).code
+      if (
+        process.platform === 'win32' &&
+        (code === 'EBUSY' || code === 'EPERM')
+      ) {
+        const dirToClean = tempDir
+        process.once('exit', () => {
+          try {
+            rmSync(dirToClean, { recursive: true, force: true })
+          } catch {}
+        })
+      } else {
+        throw lastError
+      }
     }
   }
 })
