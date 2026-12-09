@@ -31,6 +31,18 @@ describe('resolveOpenAIModel', () => {
     expect(resolveOpenAIModel('claude-sonnet-4-6')).toBe('my-custom-model')
   })
 
+  test('OPENAI_MODEL does not hijack a concrete provider model selected from another profile', () => {
+    // Stale OPENAI_MODEL left over from provider A after switching to provider B.
+    process.env.OPENAI_MODEL = 'provider-a-model'
+    expect(resolveOpenAIModel('global:deepseek-v4.1-flash')).toBe(
+      'global:deepseek-v4.1-flash',
+    )
+    expect(resolveOpenAIModel('deepseek-v4-pro')).toBe('deepseek-v4-pro')
+    expect(resolveOpenAIModel('gemini-4-hydrogen-medium')).toBe(
+      'gemini-4-hydrogen-medium',
+    )
+  })
+
   test('resolves bare family aliases via OPENAI_DEFAULT_*_MODEL or ANTHROPIC_DEFAULT_*_MODEL', () => {
     process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'my-sonnet'
     process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL = 'my-haiku'

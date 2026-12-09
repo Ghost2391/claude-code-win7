@@ -31,6 +31,17 @@ function getModelFamily(model: string): 'haiku' | 'sonnet' | 'opus' | null {
   return null
 }
 
+/**
+ * Whether the model is an Anthropic/Claude name or bare alias. A global
+ * `GROK_MODEL` should only translate those; concrete Grok model IDs win so a
+ * stale value from a previously-active provider can't cause a 404.
+ */
+function isAnthropicModelOrAlias(model: string): boolean {
+  const lower = model.trim().toLowerCase()
+  if (lower === 'haiku' || lower === 'sonnet' || lower === 'opus') return true
+  return lower.startsWith('claude') || lower.includes('claude-')
+}
+
 function getUserModelMap(): Record<string, string> | null {
   const raw = process.env.GROK_MODEL_MAP
   if (!raw) return null
@@ -49,11 +60,12 @@ function getUserModelMap(): Record<string, string> | null {
  * Resolve the Grok model name for a given Anthropic model.
  */
 export function resolveGrokModel(anthropicModel: string): string {
-  if (process.env.GROK_MODEL) {
+  const cleanModel = anthropicModel.replace(/\[1m\]$/, '')
+
+  if (process.env.GROK_MODEL && isAnthropicModelOrAlias(cleanModel)) {
     return process.env.GROK_MODEL
   }
 
-  const cleanModel = anthropicModel.replace(/\[1m\]$/, '')
   const family = getModelFamily(cleanModel)
 
   const userMap = getUserModelMap()

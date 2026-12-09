@@ -33,6 +33,16 @@ describe('resolveGeminiModel', () => {
     expect(resolveGeminiModel('claude-sonnet-4-6')).toBe('gemini-2.5-pro')
   })
 
+  test('GEMINI_MODEL does not hijack a concrete provider model from another profile', () => {
+    process.env.GEMINI_MODEL = 'provider-a-gemini'
+    expect(resolveGeminiModel('gemini-4-hydrogen-medium')).toBe(
+      'gemini-4-hydrogen-medium',
+    )
+    expect(resolveGeminiModel('global:deepseek-v4.1-flash')).toBe(
+      'global:deepseek-v4.1-flash',
+    )
+  })
+
   test('GEMINI_DEFAULT_*_MODEL takes precedence over ANTHROPIC_DEFAULT_*', () => {
     process.env.GEMINI_DEFAULT_SONNET_MODEL = 'gemini-2.5-flash-priority'
     process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'gemini-2.5-flash-fallback'

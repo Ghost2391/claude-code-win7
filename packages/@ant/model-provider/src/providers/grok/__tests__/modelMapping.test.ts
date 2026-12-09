@@ -24,6 +24,14 @@ describe('resolveGrokModel', () => {
     expect(resolveGrokModel('claude-sonnet-4-6')).toBe('grok-custom')
   })
 
+  test('GROK_MODEL does not hijack a concrete provider model from another profile', () => {
+    process.env.GROK_MODEL = 'provider-a-grok'
+    expect(resolveGrokModel('grok-4-fast')).toBe('grok-4-fast')
+    expect(resolveGrokModel('global:deepseek-v4.1-flash')).toBe(
+      'global:deepseek-v4.1-flash',
+    )
+  })
+
   test('maps opus models to grok-4.20-reasoning', () => {
     expect(resolveGrokModel('claude-opus-4-6')).toBe('grok-4.20-reasoning')
   })

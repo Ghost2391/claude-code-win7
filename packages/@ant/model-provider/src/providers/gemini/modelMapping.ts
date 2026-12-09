@@ -5,12 +5,24 @@ function getModelFamily(model: string): 'haiku' | 'sonnet' | 'opus' | null {
   return null
 }
 
+/**
+ * Whether the model is an Anthropic/Claude name or bare alias. A global
+ * `GEMINI_MODEL` should only translate those; concrete Gemini model IDs win so
+ * a stale value from a previously-active provider can't cause a 404.
+ */
+function isAnthropicModelOrAlias(model: string): boolean {
+  const lower = model.trim().toLowerCase()
+  if (lower === 'haiku' || lower === 'sonnet' || lower === 'opus') return true
+  return lower.startsWith('claude') || lower.includes('claude-')
+}
+
 export function resolveGeminiModel(anthropicModel: string): string {
-  if (process.env.GEMINI_MODEL) {
+  const cleanModel = anthropicModel.replace(/\[1m\]$/i, '')
+
+  if (process.env.GEMINI_MODEL && isAnthropicModelOrAlias(cleanModel)) {
     return process.env.GEMINI_MODEL
   }
 
-  const cleanModel = anthropicModel.replace(/\[1m\]$/i, '')
   const family = getModelFamily(cleanModel)
 
   if (!family) {
